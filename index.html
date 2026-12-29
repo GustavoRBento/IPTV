@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StreamPlay — Player IPTV M3U</title>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            500: '#E50914',
+                            600: '#B81D24',
+                            400: '#FF2A36',
+                        },
+                        surface: {
+                            950: '#09090b',
+                            900: '#121215',
+                            800: '#1c1c21',
+                            700: '#27272e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- HLS.js for .m3u8 live streams -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Custom scrollbar for a sleek streaming look */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #09090b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #27272e;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3f3f46;
+        }
+        .line-clamp-2 {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body class="bg-surface-950 text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-brand-500 selection:text-white">
+
+    <!-- ==================== HEADER / NAVBAR ==================== -->
+    <header id="appHeader" class="sticky top-0 z-40 bg-surface-950/85 backdrop-blur-md border-b border-zinc-800/80 hidden">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            
+            <!-- Left: Logo & Nav Tabs -->
+            <div class="flex items-center gap-6 lg:gap-8 overflow-x-auto no-scrollbar">
+                <a href="#" onclick="switchTab('inicio'); return false;" class="flex items-center gap-2 shrink-0 group">
+                    <div class="w-8 h-8 rounded-lg bg-brand-500 flex items-center justify-center shadow-lg shadow-brand-500/20 group-hover:scale-105 transition-transform">
+                        <i data-lucide="play" class="w-4 h-4 text-white fill-white ml-0.5"></i>
+                    </div>
+                    <span class="text-xl font-extrabold tracking-tight text-white">Stream<span class="text-brand-500">Play</span></span>
+                </a>
+
+                <nav class="hidden md:flex items-center gap-1" id="desktopNav">
+                    <button data-tab="inicio" class="nav-tab px-3.5 py-2 rounded-lg text-sm font-medium transition-colors text-white bg-zinc-800/80">Início</button>
+                    <button data-tab="filmes" class="nav-tab px-3.5 py-2 rounded-lg text-sm font-medium transition-colors text-zinc-400 hover:text-white hover:bg-zinc-800/40">Filmes</button>
+                    <button data-tab="series" class="nav-tab px-3.5 py-2 rounded-lg text-sm font-medium transition-colors text-zinc-400 hover:text-white hover:bg-zinc-800/40">Séries</button>
+                    <button data-tab="tv" class="nav-tab px-3.5 py-2 rounded-lg text-sm font-medium transition-colors text-zinc-400 hover:text-white hover:bg-zinc-800/40">TV ao Vivo</button>
+                </nav>
+            </div>
+
+            <!-- Right: Search & Change List -->
+            <div class="flex items-center gap-3">
+                <div class="relative hidden sm:block w-56 lg:w-72">
+                    <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    <input 
+                        type="text" 
+                        id="searchInput" 
+                        placeholder="Buscar título ou categoria..." 
+                        class="w-full bg-surface-900 border border-zinc-800 rounded-full py-2 pl-9 pr-4 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-all"
+                    >
+                </div>
+
+                <button 
+                    onclick="showUploadScreen()" 
+                    class="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700/60 text-sm font-medium text-zinc-100 transition-colors shrink-0"
+                    title="Carregar outra lista M3U"
+                >
+                    <i data-lucide="list-plus" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Trocar Lista</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Mobile Nav & Search Bar -->
+        <div class="md:hidden border-t border-zinc-800/60 px-4 py-2.5 space-y-2.5 bg-surface-950/95">
+            <div class="relative w-full sm:hidden">
+                <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input 
+                    type="text" 
+                    id="searchInputMobile" 
+                    placeholder="Buscar filmes, séries ou canais..." 
+                    class="w-full bg-surface-900 border border-zinc-800 rounded-full py-2 pl-9 pr-4 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500"
+                >
+            </div>
+            <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
+                <button data-tab="inicio" class="nav-tab-mobile shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-white bg-zinc-800">Início</button>
+                <button data-tab="filmes" class="nav-tab-mobile shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-zinc-400">Filmes</button>
+                <button data-tab="series" class="nav-tab-mobile shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-zinc-400">Séries</button>
+                <button data-tab="tv" class="nav-tab-mobile shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-zinc-400">TV ao Vivo</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== UPLOAD / WELCOME SCREEN ==================== -->
+    <main id="uploadScreen" class="flex-1 flex flex-col items-center justify-center px-4 py-12 relative overflow-hidden">
+        <!-- Subtle Background Glow -->
+        <div class="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-brand-500/10 rounded-full blur-[120px] pointer-events-none"></div>
+
+        <div class="max-w-2xl w-full relative z-10 space-y-8">
+            <!-- Brand Header -->
+            <div class="text-center space-y-3">
+                <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brand-500 shadow-xl shadow-brand-500/25 mb-2">
+                    <i data-lucide="play" class="w-7 h-7 text-white fill-white ml-1"></i>
+                </div>
+                <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+                    Stream<span class="text-brand-500">Play</span> IPTV
+                </h1>
+                <p class="text-zinc-400 text-sm sm:text-base max-w-md mx-auto">
+                    Carregue sua lista M3U/M3U8 e assista a filmes, séries e canais ao vivo em uma interface moderna e rápida.
+                </p>
+            </div>
+
+            <!-- Upload Card -->
+            <div class="bg-surface-900 border border-zinc-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+                
+                <!-- Drag and Drop Area -->
+                <div 
+                    id="dropZone" 
+                    class="border-2 border-dashed border-zinc-700 hover:border-brand-500/70 bg-surface-950/60 hover:bg-surface-950 rounded-xl p-8 text-center transition-all cursor-pointer group"
+                >
+                    <input type="file" id="fileInput" accept=".m3u,.m3u8,.txt" class="hidden">
+                    <div class="w-12 h-12 rounded-full bg-zinc-800 group-hover:bg-brand-500/15 flex items-center justify-center mx-auto mb-3 transition-colors">
+                        <i data-lucide="upload-cloud" class="w-6 h-6 text-zinc-400 group-hover:text-brand-400 transition-colors"></i>
+                    </div>
+                    <p class="text-sm sm:text-base font-semibold text-white">
+                        Arraste seu arquivo <span class="text-brand-400">.m3u</span> ou <span class="text-brand-400">.m3u8</span> aqui
+                    </p>
+                    <p class="text-xs text-zinc-500 mt-1">ou clique para selecionar do seu dispositivo (recomendado — evita bloqueio de CORS)</p>
+                </div>
+
+                <!-- Divider -->
+                <div class="relative flex items-center justify-center">
+                    <div class="border-t border-zinc-800 w-full"></div>
+                    <span class="bg-surface-900 px-3 text-xs font-medium text-zinc-500 uppercase tracking-wider shrink-0">ou cole a URL da lista</span>
+                    <div class="border-t border-zinc-800 w-full"></div>
+                </div>
+
+                <!-- URL Input Form -->
+                <form id="urlForm" class="flex flex-col sm:flex-row gap-3">
+                    <div class="relative flex-1">
+                        <i data-lucide="link" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input 
+                            type="url" 
+                            id="m3uUrlInput" 
+                            placeholder="https://exemplo.com/lista.m3u" 
+                            class="w-full bg-surface-950 border border-zinc-700 rounded-xl py-3 pl-10 pr-4 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-all"
+                        >
+                    </div>
+                    <button 
+                        type="submit" 
+                        id="loadUrlBtn"
+                        class="px-6 py-3 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-semibold text-sm transition-colors shadow-lg shadow-brand-500/20 flex items-center justify-center gap-2 shrink-0"
+                    >
+                        <span>Carregar URL</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </form>
+
+                <!-- Feedback / Error Box -->
+                <div id="uploadFeedback" class="hidden rounded-xl p-4 text-sm border"></div>
+
+                <!-- Demo Button -->
+                <div class="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-zinc-800/80">
+                    <span class="text-xs text-zinc-500 flex items-center gap-1.5">
+                        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i>
+                        Seus dados são processados 100% no seu navegador.
+                    </span>
+                    <button 
+                        type="button" 
+                        onclick="loadDemoList()" 
+                        class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs sm:text-sm font-medium transition-colors flex items-center justify-center gap-2"
+                    >
+                        <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+                        Carregar Lista de Demonstração
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ==================== CATALOG / BROWSER SCREEN ==================== -->
+    <main id="catalogScreen" class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 hidden">
+        
+        <!-- Stats & Filter Bar -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <h2 id="sectionTitle" class="text-2xl font-bold text-white tracking-tight">Início</h2>
+                <p id="resultsCount" class="text-sm text-zinc-400 mt-0.5">0 itens encontrados</p>
+            </div>
+
+            <div class="flex items-center gap-3 flex-wrap">
+                <!-- Category Dropdown -->
+                <div class="relative min-w-[200px] flex-1 sm:flex-none">
+                    <select 
+                        id="categoryFilter" 
+                        class="w-full appearance-none bg-surface-900 border border-zinc-800 rounded-xl py-2.5 pl-4 pr-10 text-sm text-zinc-100 focus:outline-none focus:border-brand-500 cursor-pointer"
+                    >
+                        <option value="all">Todas as categorias</option>
+                    </select>
+                    <i data-lucide="chevron-down" class="w-4 h-4 text-zinc-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Category Stats Pills (visible on Inicio) -->
+        <div id="statsCards" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <button onclick="switchTab('filmes')" class="flex items-center gap-4 p-4 rounded-2xl bg-surface-900 border border-zinc-800/80 hover:border-brand-500/50 transition-all text-left group">
+                <div class="w-12 h-12 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <i data-lucide="film" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-zinc-400 uppercase tracking-wider">Filmes</p>
+                    <p id="statFilmes" class="text-2xl font-bold text-white">0</p>
+                </div>
+            </button>
+            <button onclick="switchTab('series')" class="flex items-center gap-4 p-4 rounded-2xl bg-surface-900 border border-zinc-800/80 hover:border-brand-500/50 transition-all text-left group">
+                <div class="w-12 h-12 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <i data-lucide="clapperboard" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-zinc-400 uppercase tracking-wider">Séries</p>
+                    <p id="statSeries" class="text-2xl font-bold text-white">0</p>
+                </div>
+            </button>
+            <button onclick="switchTab('tv')" class="flex items-center gap-4 p-4 rounded-2xl bg-surface-900 border border-zinc-800/80 hover:border-brand-500/50 transition-all text-left group">
+                <div class="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <i data-lucide="tv" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <p class="text-xs font-medium text-zinc-400 uppercase tracking-wider">TV ao Vivo</p>
+                    <p id="statTv" class="text-2xl font-bold text-white">0</p>
+                </div>
+            </button>
+        </div>
+
+        <!-- Media Grid -->
+        <div id="mediaGrid" class="grid gap-4 sm:gap-5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            <!-- Cards injected via JS -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden py-20 text-center space-y-3">
+            <div class="w-16 h-16 rounded-full bg-surface-900 border border-zinc-800 flex items-center justify-center mx-auto">
+                <i data-lucide="search-x" class="w-7 h-7 text-zinc-500"></i>
+            </div>
+            <h3 class="text-lg font-semibold text-white">Nenhum item encontrado</h3>
+            <p class="text-sm text-zinc-400 max-w-sm mx-auto">Tente buscar por outro termo ou selecione uma categoria diferente.</p>
+        </div>
+
+        <!-- Load More / Pagination -->
+        <div id="loadMoreContainer" class="pt-6 pb-8 flex flex-col items-center gap-2 hidden">
+            <button 
+                id="loadMoreBtn" 
+                onclick="loadMoreItems()" 
+                class="px-8 py-3 rounded-xl bg-surface-900 hover:bg-zinc-800 border border-zinc-700 text-sm font-semibold text-white transition-all shadow-lg flex items-center gap-2"
+            >
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                Carregar mais itens
+            </button>
+            <p id="showingCountText" class="text-xs text-zinc-500"></p>
+        </div>
+    </main>
+
+    <!-- ==================== VIDEO PLAYER MODAL ==================== -->
+    <div id="playerModal" class="fixed inset-0 z-50 hidden items-center justify-center p-0 sm:p-4 md:p-6 bg-black/90 backdrop-blur-sm">
+        <div class="w-full max-w-5xl bg-surface-900 sm:rounded-2xl border border-zinc-800 shadow-2xl overflow-hidden flex flex-col max-h-screen sm:max-h-[92vh]">
+            
+            <!-- Modal Header -->
+            <div class="flex items-center justify-between gap-4 px-4 sm:px-6 py-3.5 border-b border-zinc-800 bg-surface-950">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <span id="playerTypeBadge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-brand-500/20 text-brand-400">Filme</span>
+                        <span id="playerCategory" class="text-xs text-zinc-400 truncate">Categoria</span>
+                    </div>
+                    <h3 id="playerTitle" class="text-base sm:text-lg font-bold text-white truncate mt-0.5">Título do Vídeo</h3>
+                </div>
+                <button 
+                    onclick="closePlayer()" 
+                    class="w-9 h-9 rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white flex items-center justify-center transition-colors shrink-0"
+                    title="Fechar player (ESC)"
+                >
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Video Container -->
+            <div class="relative w-full aspect-video bg-black flex items-center justify-center">
+                <video 
+                    id="videoElement" 
+                    class="w-full h-full object-contain focus:outline-none" 
+                    controls 
+                    playsinline
+                ></video>
+
+                <!-- Loading Spinner Overlay -->
+                <div id="playerLoading" class="absolute inset-0 flex flex-col items-center justify-center bg-black/70 pointer-events-none hidden">
+                    <div class="w-10 h-10 border-4 border-zinc-700 border-t-brand-500 rounded-full animate-spin"></div>
+                    <p class="text-xs text-zinc-300 mt-3 font-medium">Conectando ao stream...</p>
+                </div>
+
+                <!-- Error Overlay -->
+                <div id="playerError" class="absolute inset-0 flex flex-col items-center justify-center bg-surface-950/95 p-6 text-center hidden">
+                    <div class="w-12 h-12 rounded-full bg-amber-500/15 text-amber-400 flex items-center justify-center mb-3">
+                        <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                    </div>
+                    <h4 class="text-base font-bold text-white">Não foi possível reproduzir no navegador</h4>
+                    <p class="text-xs sm:text-sm text-zinc-400 max-w-md mt-1.5 leading-relaxed">
+                        Isso geralmente ocorre por <strong>bloqueio de CORS</strong> do servidor IPTV, <strong>codec não suportado</strong> (ex: MKV/AC3) ou link <strong>HTTP</strong> em página HTTPS (Mixed Content).
+                    </p>
+                    <button 
+                        onclick="copyStreamUrl()" 
+                        class="mt-4 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold transition-colors flex items-center gap-2"
+                    >
+                        <i data-lucide="copy" class="w-4 h-4"></i>
+                        Copiar link para abrir no VLC
+                    </button>
+                </div>
+            </div>
+
+            <!-- Modal Footer (Stream URL & Copy) -->
+            <div class="px-4 sm:px-6 py-3.5 bg-surface-950 border-t border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex items-center gap-2 min-w-0 flex-1 bg-surface-900 border border-zinc-800 rounded-lg px-3 py-2">
+                    <i data-lucide="link-2" class="w-4 h-4 text-zinc-500 shrink-0"></i>
+                    <input 
+                        type="text" 
+                        id="playerStreamUrl" 
+                        readonly 
+                        class="w-full bg-transparent text-xs text-zinc-400 focus:outline-none truncate font-mono"
+                    >
+                </div>
+                <button 
+                    onclick="copyStreamUrl()" 
+                    id="copyUrlBtn"
+                    class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-semibold transition-colors flex items-center justify-center gap-2 shrink-0"
+                >
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    <span>Copiar Link</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toast" class="fixed bottom-6 right-6 z-[60] transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-zinc-800 border border-zinc-700 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-sm font-medium">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+            <span id="toastMessage">Link copiado com sucesso!</span>
+        </div>
+    </div>
+
+    <!-- ==================== APPLICATION LOGIC ==================== -->
+    <script>
+        // Application State
+        const state = {
+            allItems: [],
+            filteredItems: [],
+            currentTab: 'inicio',      // 'inicio' | 'filmes' | 'series' | 'tv'
+            selectedCategory: 'all',
+            searchQuery: '',
+            displayLimit: 60,
+            pageSize: 60,
+            hlsInstance: null,
+            activeStreamUrl: ''
+        };
+
+        // DOM Elements
+        const els = {
+            header: document.getElementById('appHeader'),
+            uploadScreen: document.getElementById('uploadScreen'),
+            catalogScreen: document.getElementById('catalogScreen'),
+            dropZone: document.getElementById('dropZone'),
+            fileInput: document.getElementById('fileInput'),
+            urlForm: document.getElementById('urlForm'),
+            m3uUrlInput: document.getElementById('m3uUrlInput'),
+            loadUrlBtn: document.getElementById('loadUrlBtn'),
+            uploadFeedback: document.getElementById('uploadFeedback'),
+            searchInput: document.getElementById('searchInput'),
+            searchInputMobile: document.getElementById('searchInputMobile'),
+            categoryFilter: document.getElementById('categoryFilter'),
+            sectionTitle: document.getElementById('sectionTitle'),
+            resultsCount: document.getElementById('resultsCount'),
+            statsCards: document.getElementById('statsCards'),
+            statFilmes: document.getElementById('statFilmes'),
+            statSeries: document.getElementById('statSeries'),
+            statTv: document.getElementById('statTv'),
+            mediaGrid: document.getElementById('mediaGrid'),
+            emptyState: document.getElementById('emptyState'),
+            loadMoreContainer: document.getElementById('loadMoreContainer'),
+            showingCountText: document.getElementById('showingCountText'),
+            playerModal: document.getElementById('playerModal'),
+            videoElement: document.getElementById('videoElement'),
+            playerTitle: document.getElementById('playerTitle'),
+            playerCategory: document.getElementById('playerCategory'),
+            playerTypeBadge: document.getElementById('playerTypeBadge'),
+            playerStreamUrl: document.getElementById('playerStreamUrl'),
+            playerLoading: document.getElementById('playerLoading'),
+            playerError: document.getElementById('playerError'),
+            toast: document.getElementById('toast'),
+            toastMessage: document.getElementById('toastMessage')
+        };
+
+        // Demo M3U Playlist (Public Domain / Open Source streams)
+        const DEMO_M3U = `#EXTM3U
+#EXTINF:-1 tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Big_buck_bunny_poster_big.jpg/400px-Big_buck_bunny_poster_big.jpg" group-title="Filmes | Animação",Big Buck Bunny (1080p)
+https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4
+#EXTINF:-1 tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/Sintel_poster.jpg/400px-Sintel_poster.jpg" group-title="Filmes | Fantasia",Sintel - Filme Completo
+https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4
+#EXTINF:-1 tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/0/0a/Tears_of_Steel_poster.jpg/400px-Tears_of_Steel_poster.jpg" group-title="Filmes | Ficção Científica",Tears of Steel (HD)
+https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4
+#EXTINF:-1 tvg-logo="https://upload.wikimedia.org/wikipedia/commons/thumb/e/e8/Elephants_Dream_s5_both.jpg/400px-Elephants_Dream_s5_both.jpg" group-title="Filmes | Ficção Científica",Elephants Dream
+https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4
+#EXTINF:-1 tvg-logo="https://placehold.co/400x600/1c1c21/e50914?text=Serie+Demo+EP01" group-title="Séries | Aventura",Exploradores S01E01 - O Início
+https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4
+#EXTINF:-1 tvg-logo="https://placehold.co/400x600/1c1c21/a855f7?text=Serie+Demo+EP02" group-title="Séries | Aventura",Exploradores S01E02 - A Jornada
+https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4
+#EXTINF:-1 tvg-logo="https://placehold.co/400x600/1c1c21/3b82f6?text=Serie+Tech+T01" group-title="Séries | Tecnologia",Tech Insights T01 EP01
+https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4
+#EXTINF:-1 tvg-logo="https://placehold.co/400x600/1c1c21/10b981?text=Doc+Natureza" group-title="Séries | Documentário",Planeta Aberto S01E01
+https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4
+#EXTINF:-1 tvg-logo="https://placehold.co/480x270/09090b/e50914?text=TV+MUX+HLS" group-title="TV ao Vivo | Teste HLS",Mux Demo Live Stream (HLS)
+https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+#EXTINF:-1 tvg-logo="https://placehold.co/480x270/09090b/22c55e?text=TV+Sintel+HLS" group-title="TV ao Vivo | Cinema",Canal Sintel 24h (HLS)
+https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8`;
+
+        // Initialize Icons & Events
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            setupEventListeners();
+        });
+
+        function setupEventListeners() {
+            // Drag and Drop
+            els.dropZone.addEventListener('click', () => els.fileInput.click());
+            els.dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                els.dropZone.classList.add('border-brand-500', 'bg-brand-500/5');
+            });
+            els.dropZone.addEventListener('dragleave', () => {
+                els.dropZone.classList.remove('border-brand-500', 'bg-brand-500/5');
+            });
+            els.dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                els.dropZone.classList.remove('border-brand-500', 'bg-brand-500/5');
+                const file = e.dataTransfer.files[0];
+                if (file) handleFileUpload(file);
+            });
+            els.fileInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (file) handleFileUpload(file);
+            });
+
+            // URL Form
+            els.urlForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const url = els.m3uUrlInput.value.trim();
+                if (!url) return;
+                await handleUrlLoad(url);
+            });
+
+            // Navigation Tabs
+            document.querySelectorAll('.nav-tab, .nav-tab-mobile').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    switchTab(btn.dataset.tab);
+                });
+            });
+
+            // Search Inputs (Desktop & Mobile synced)
+            const onSearch = (val) => {
+                state.searchQuery = val.toLowerCase().trim();
+                els.searchInput.value = val;
+                els.searchInputMobile.value = val;
+                state.displayLimit = state.pageSize;
+                applyFilters();
+            };
+            els.searchInput.addEventListener('input', (e) => onSearch(e.target.value));
+            els.searchInputMobile.addEventListener('input', (e) => onSearch(e.target.value));
+
+            // Category Filter
+            els.categoryFilter.addEventListener('change', (e) => {
+                state.selectedCategory = e.target.value;
+                state.displayLimit = state.pageSize;
+                applyFilters();
+            });
+
+            // Close modal on ESC or backdrop click
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !els.playerModal.classList.contains('hidden')) {
+                    closePlayer();
+                }
+            });
+            els.playerModal.addEventListener('click', (e) => {
+                if (e.target === els.playerModal) closePlayer();
+            });
+
+            // Video Player Events
+            els.videoElement.addEventListener('waiting', () => els.playerLoading.classList.remove('hidden'));
+            els.videoElement.addEventListener('playing', () => {
+                els.playerLoading.classList.add('hidden');
+                els.playerError.classList.add('hidden');
+            });
+            els.videoElement.addEventListener('canplay', () => els.playerLoading.classList.add('hidden'));
+            els.videoElement.addEventListener('error', () => {
+                els.playerLoading.classList.add('hidden');
+                els.playerError.classList.remove('hidden');
+            });
+        }
+
+        // Handle local M3U file upload
+        function handleFileUpload(file) {
+            showUploadFeedback('Lendo arquivo...', 'info');
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const content = e.target.result;
+                processM3UContent(content);
+            };
+            reader.onerror = () => {
+                showUploadFeedback('Erro ao ler o arquivo selecionado. Tente novamente.', 'error');
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        // Handle remote M3U URL loading
+        async function handleUrlLoad(url) {
+            els.loadUrlBtn.disabled = true;
+            els.loadUrlBtn.innerHTML = `<div class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div><span>Carregando...</span>`;
+            showUploadFeedback('Buscando lista M3U na URL informada...', 'info');
+
+            try {
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const text = await response.text();
+                processM3UContent(text);
+            } catch (err) {
+                console.error('Erro ao carregar URL M3U:', err);
+                showUploadFeedback(
+                    `<strong>Não foi possível acessar a URL diretamente.</strong><br>
+                    A maioria dos servidores IPTV bloqueia requisições diretas do navegador (erro de <b>CORS</b>).<br>
+                    <b>Solução:</b> Baixe o arquivo <code>.m3u</code> no seu computador/celular e arraste-o na área acima!`,
+                    'error'
+                );
+            } finally {
+                els.loadUrlBtn.disabled = false;
+                els.loadUrlBtn.innerHTML = `<span>Carregar URL</span><i data-lucide="arrow-right" class="w-4 h-4"></i>`;
+                lucide.createIcons();
+            }
+        }
+
+        // Load demo playlist
+        function loadDemoList() {
+            processM3UContent(DEMO_M3U);
+            showToast('Lista de demonstração carregada!');
+        }
+
+        function showUploadFeedback(html, type = 'info') {
+            els.uploadFeedback.classList.remove('hidden', 'bg-blue-500/10', 'border-blue-500/30', 'text-blue-300', 'bg-red-500/10', 'border-red-500/30', 'text-red-300');
+            if (type === 'error') {
+                els.uploadFeedback.classList.add('bg-red-500/10', 'border-red-500/30', 'text-red-200');
+            } else {
+                els.uploadFeedback.classList.add('bg-blue-500/10', 'border-blue-500/30', 'text-blue-200');
+            }
+            els.uploadFeedback.innerHTML = html;
+        }
+
+        // ==================== M3U PARSER ====================
+        function processM3UContent(text) {
+            if (!text || !text.includes('#EXTINF')) {
+                showUploadFeedback('O arquivo ou link informado não parece ser uma lista M3U válida (faltam tags #EXTINF).', 'error');
+                return;
+            }
+
+            const lines = text.split(/\r?\n/);
+            const items = [];
+            let currentItem = null;
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) continue;
+
+                if (line.startsWith('#EXTINF')) {
+                    const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
+                    const groupMatch = line.match(/group-title="([^"]*)"/i);
+                    // Extract title after the last comma
+                    const commaIndex = line.lastIndexOf(',');
+                    const title = commaIndex !== -1 ? line.substring(commaIndex + 1).trim() : 'Sem título';
+                    const category = groupMatch && groupMatch[1].trim() ? groupMatch[1].trim() : 'Geral';
+                    const logo = logoMatch ? logoMatch[1].trim() : '';
+
+                    currentItem = {
+                        title,
+                        category,
+                        logo,
+                        type: classifyItem(title, category)
+                    };
+                } else if (!line.startsWith('#') && currentItem) {
+                    currentItem.url = line;
+                    // Upgrade type if URL strongly indicates live stream and wasn't classified as movie/series
+                    items.push(currentItem);
+                    currentItem = null;
+                }
+            }
+
+            if (items.length === 0) {
+                showUploadFeedback('Nenhum item reproduzível encontrado na lista M3U.', 'error');
+                return;
+            }
+
+            state.allItems = items;
+            state.currentTab = 'inicio';
+            state.selectedCategory = 'all';
+            state.searchQuery = '';
+            els.searchInput.value = '';
+            els.searchInputMobile.value = '';
+
+            // Update stats
+            els.statFilmes.textContent = items.filter(i => i.type === 'filmes').length.toLocaleString('pt-BR');
+            els.statSeries.textContent = items.filter(i => i.type === 'series').length.toLocaleString('pt-BR');
+            els.statTv.textContent = items.filter(i => i.type === 'tv').length.toLocaleString('pt-BR');
+
+            // Switch to catalog view
+            els.uploadScreen.classList.add('hidden');
+            els.header.classList.remove('hidden');
+            els.catalogScreen.classList.remove('hidden');
+            els.uploadFeedback.classList.add('hidden');
+
+            switchTab('inicio');
+        }
+
+        // Classify item into 'filmes', 'series', or 'tv'
+        function classifyItem(title, category) {
+            const combined = `${category} ${title}`.toLowerCase();
+
+            // Series keywords & episode patterns (S01E01, T01, EP01, Temporada)
+            const seriesRegex = /\b(s[0-9]{1,2}\s?e[0-9]{1,2}|t[0-9]{1,2}|ep\.?\s?[0-9]{1,3}|temporada|série|series|serie|novela|anime)\b/i;
+            if (seriesRegex.test(combined)) return 'series';
+
+            // Movies keywords
+            const movieRegex = /\b(filme|filmes|movie|movies|vod|cinema|4k|uhd|dublado|legendado|lançamento|lancamento)\b/i;
+            if (movieRegex.test(combined)) return 'filmes';
+
+            // Default to TV ao Vivo
+            return 'tv';
+        }
+
+        // Show upload screen again
+        function showUploadScreen() {
+            closePlayer();
+            els.header.classList.add('hidden');
+            els.catalogScreen.classList.add('hidden');
+            els.uploadScreen.classList.remove('hidden');
+            els.fileInput.value = '';
+        }
+
+        // Switch Navigation Tab
+        function switchTab(tab) {
+            state.currentTab = tab;
+            state.selectedCategory = 'all';
+            state.displayLimit = state.pageSize;
+
+            // Update active button styles
+            document.querySelectorAll('.nav-tab').forEach(btn => {
+                if (btn.dataset.tab === tab) {
+                    btn.className = 'nav-tab px-3.5 py-2 rounded-lg text-sm font-medium transition-colors text-white bg-zinc-800/90';
+                } else {
+                    btn.className = 'nav-tab px-3.5 py-2 rounded-lg text-sm font-medium transition-colors text-zinc-400 hover:text-white hover:bg-zinc-800/40';
+                }
+            });
+            document.querySelectorAll('.nav-tab-mobile').forEach(btn => {
+                if (btn.dataset.tab === tab) {
+                    btn.className = 'nav-tab-mobile shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-white bg-zinc-800';
+                } else {
+                    btn.className = 'nav-tab-mobile shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-zinc-400';
+                }
+            });
+
+            const titles = {
+                inicio: 'Início — Todos os Títulos',
+                filmes: 'Filmes',
+                series: 'Séries',
+                tv: 'TV ao Vivo'
+            };
+            els.sectionTitle.textContent = titles[tab] || 'Catálogo';
+
+            // Toggle stats cards visibility (only on 'inicio')
+            if (tab === 'inicio' && !state.searchQuery) {
+                els.statsCards.classList.remove('hidden');
+            } else {
+                els.statsCards.classList.add('hidden');
+            }
+
+            populateCategories();
+            applyFilters();
+        }
+
+        // Populate category dropdown based on active tab
+        function populateCategories() {
+            const tabItems = state.currentTab === 'inicio' 
+                ? state.allItems 
+                : state.allItems.filter(i => i.type === state.currentTab);
+
+            const categoriesSet = new Set(tabItems.map(i => i.category));
+            const sorted = Array.from(categoriesSet).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+            els.categoryFilter.innerHTML = `<option value="all">Todas as categorias (${sorted.length})</option>`;
+            sorted.forEach(cat => {
+                const option = document.createElement('option');
+                option.value = cat;
+                option.textContent = cat;
+                els.categoryFilter.appendChild(option);
+            });
+        }
+
+        // Filter and render items
+        function applyFilters() {
+            let list = state.allItems;
+
+            if (state.currentTab !== 'inicio') {
+                list = list.filter(i => i.type === state.currentTab);
+            }
+
+            if (state.selectedCategory !== 'all') {
+                list = list.filter(i => i.category === state.selectedCategory);
+            }
+
+            if (state.searchQuery) {
+                list = list.filter(i => 
+                    i.title.toLowerCase().includes(state.searchQuery) || 
+                    i.category.toLowerCase().includes(state.searchQuery)
+                );
+            }
+
+            state.filteredItems = list;
+            renderGrid();
+        }
+
+        // Render responsive grid with pagination
+        function renderGrid() {
+            const itemsToShow = state.filteredItems.slice(0, state.displayLimit);
+            els.resultsCount.textContent = `${state.filteredItems.length.toLocaleString('pt-BR')} itens encontrados`;
+
+            // Adapt grid columns for TV channels (aspect-video) vs Movies/Series (aspect-[2/3])
+            const isTvTab = state.currentTab === 'tv';
+            if (isTvTab) {
+                els.mediaGrid.className = 'grid gap-4 sm:gap-5 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
+            } else {
+                els.mediaGrid.className = 'grid gap-4 sm:gap-5 grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6';
+            }
+
+            els.mediaGrid.innerHTML = '';
+
+            if (itemsToShow.length === 0) {
+                els.emptyState.classList.remove('hidden');
+                els.loadMoreContainer.classList.add('hidden');
+                return;
+            }
+
+            els.emptyState.classList.add('hidden');
+
+            const fragment = document.createDocumentFragment();
+            itemsToShow.forEach(item => {
+                const card = document.createElement('button');
+                card.type = 'button';
+                card.className = 'group text-left bg-surface-900 border border-zinc-800/80 hover:border-brand-500/70 rounded-xl overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:shadow-xl hover:shadow-black/50 flex flex-col focus:outline-none focus:ring-2 focus:ring-brand-500';
+                card.onclick = () => openPlayer(item);
+
+                const aspectClass = item.type === 'tv' && isTvTab ? 'aspect-video' : 'aspect-[2/3]';
+                const badgeColor = item.type === 'filmes' 
+                    ? 'bg-blue-500/20 text-blue-300 border-blue-500/20' 
+                    : item.type === 'series' 
+                        ? 'bg-purple-500/20 text-purple-300 border-purple-500/20' 
+                        : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/20';
+                const typeLabel = item.type === 'filmes' ? 'Filme' : item.type === 'series' ? 'Série' : 'Ao Vivo';
+                const fallbackBg = item.type === 'tv' ? '480x270' : '400x600';
+                const safeTitle = escapeHtml(item.title);
+                const safeCategory = escapeHtml(item.category);
+                const fallbackUrl = `https://placehold.co/${fallbackBg}/18181b/71717a?text=${encodeURIComponent(item.title.slice(0, 18))}`;
+
+                card.innerHTML = `
+                    <div class="relative w-full ${aspectClass} bg-surface-950 overflow-hidden">
+                        <img 
+                            src="${item.logo || fallbackUrl}" 
+                            alt="${safeTitle}"
+                            loading="lazy"
+                            onerror="this.onerror=null;this.src='${fallbackUrl}';"
+                            class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        >
+                        <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                            <div class="w-12 h-12 rounded-full bg-brand-500/90 text-white flex items-center justify-center shadow-lg transform scale-90 group-hover:scale-100 transition-transform">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 fill-white ml-0.5" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                            </div>
+                        </div>
+                        <span class="absolute top-2 left-2 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border backdrop-blur-md ${badgeColor}">
+                            ${typeLabel}
+                        </span>
+                    </div>
+                    <div class="p-3 flex flex-col gap-1 flex-1 w-full">
+                        <h3 class="text-xs sm:text-sm font-semibold text-zinc-100 line-clamp-2 group-hover:text-white leading-snug">
+                            ${safeTitle}
+                        </h3>
+                        <p class="text-[11px] text-zinc-500 truncate mt-auto">${safeCategory}</p>
+                    </div>
+                `;
+                fragment.appendChild(card);
+            });
+
+            els.mediaGrid.appendChild(fragment);
+
+            // Handle Load More visibility
+            if (state.filteredItems.length > state.displayLimit) {
+                els.loadMoreContainer.classList.remove('hidden');
+                els.showingCountText.textContent = `Exibindo ${itemsToShow.length.toLocaleString('pt-BR')} de ${state.filteredItems.length.toLocaleString('pt-BR')} itens`;
+            } else {
+                els.loadMoreContainer.classList.add('hidden');
+            }
+        }
+
+        function loadMoreItems() {
+            state.displayLimit += state.pageSize;
+            renderGrid();
+        }
+
+        // ==================== VIDEO PLAYER MODAL ====================
+        function openPlayer(item) {
+            state.activeStreamUrl = item.url;
+            els.playerTitle.textContent = item.title;
+            els.playerCategory.textContent = item.category;
+            els.playerStreamUrl.value = item.url;
+
+            const labels = { filmes: 'Filme', series: 'Série', tv: 'TV ao Vivo' };
+            els.playerTypeBadge.textContent = labels[item.type] || 'Stream';
+
+            els.playerError.classList.add('hidden');
+            els.playerLoading.classList.remove('hidden');
+            els.playerModal.classList.remove('hidden');
+            els.playerModal.classList.add('flex');
+            document.body.style.overflow = 'hidden';
+
+            // Destroy previous HLS instance if exists
+            if (state.hlsInstance) {
+                state.hlsInstance.destroy();
+                state.hlsInstance = null;
+            }
+
+            const video = els.videoElement;
+            video.pause();
+            video.removeAttribute('src');
+            video.load();
+
+            const isHls = item.url.toLowerCase().includes('.m3u8');
+
+            if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
+                const hls = new Hls({
+                    enableWorker: true,
+                    lowLatencyMode: true
+                });
+                state.hlsInstance = hls;
+                hls.loadSource(item.url);
+                hls.attachMedia(video);
+
+                hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                    els.playerLoading.classList.add('hidden');
+                    video.play().catch(() => {});
+                });
+
+                hls.on(Hls.Events.ERROR, (event, data) => {
+                    if (data.fatal) {
+                        els.playerLoading.classList.add('hidden');
+                        els.playerError.classList.remove('hidden');
+                        hls.destroy();
+                    }
+                });
+            } else {
+                // Native HTML5 playback (.mp4, .mkv, or Safari native HLS)
+                video.src = item.url;
+                video.play().catch(() => {
+                    // Autoplay might be blocked; user can click play manually
+                    els.playerLoading.classList.add('hidden');
+                });
+            }
+        }
+
+        function closePlayer() {
+            els.playerModal.classList.add('hidden');
+            els.playerModal.classList.remove('flex');
+            document.body.style.overflow = '';
+
+            if (state.hlsInstance) {
+                state.hlsInstance.destroy();
+                state.hlsInstance = null;
+            }
+            els.videoElement.pause();
+            els.videoElement.removeAttribute('src');
+            els.videoElement.load();
+        }
+
+        // Copy stream URL (compatible with iframe restrictions via execCommand)
+        function copyStreamUrl() {
+            const url = state.activeStreamUrl;
+            if (!url) return;
+
+            els.playerStreamUrl.select();
+            els.playerStreamUrl.setSelectionRange(0, 99999);
+
+            try {
+                document.execCommand('copy');
+                showToast('Link copiado! Cole no VLC ou player externo.');
+            } catch (err) {
+                showToast('Não foi possível copiar automaticamente.');
+            }
+        }
+
+        function showToast(msg) {
+            els.toastMessage.textContent = msg;
+            els.toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                els.toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+    </script>
+</body>
+</html>

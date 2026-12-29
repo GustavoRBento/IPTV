@@ -1,0 +1,4 @@
+# OpenClaw workspace files
+.openclaw/
+*.log
+.DS_Store
