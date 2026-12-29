@@ -627,11 +627,12 @@ https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8`;
                         title,
                         category,
                         logo,
-                        type: classifyItem(title, category)
+                        type: classifyItem(title, category, '')
                     };
                 } else if (!line.startsWith('#') && currentItem) {
                     currentItem.url = line;
-                    // Upgrade type if URL strongly indicates live stream and wasn't classified as movie/series
+                    // Re-classify with URL for better accuracy (live vs VOD)
+                    currentItem.type = classifyItem(currentItem.title, currentItem.category, currentItem.url);
                     items.push(currentItem);
                     currentItem = null;
                 }
@@ -664,18 +665,33 @@ https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8`;
         }
 
         // Classify item into 'filmes', 'series', or 'tv'
-        function classifyItem(title, category) {
+        function classifyItem(title, category, url = '') {
             const combined = `${category} ${title}`.toLowerCase();
+            const urlLower = url.toLowerCase();
 
-            // Series keywords & episode patterns (S01E01, T01, EP01, Temporada)
+            // 1) Strong URL-based signals (most reliable)
+            // HLS / .m3u8 -> almost always LIVE/TV
+            if (urlLower.includes('.m3u8') || urlLower.includes('/hls/') || urlLower.includes('/live/') || urlLower.match(/\.(m3u8|ts)(\?|$)/)) {
+                return 'tv';
+            }
+            // Direct video containers -> usually VOD (movie/series)
+            if (urlLower.match(/\.(mp4|mkv|avi|mov|webm)(\?|$)/)) {
+                // still need to decide movie vs series; fall through to title/category logic
+            }
+
+            // 2) Series keywords & episode patterns (S01E01, T01, EP01, Temporada)
             const seriesRegex = /\b(s[0-9]{1,2}\s?e[0-9]{1,2}|t[0-9]{1,2}|ep\.?\s?[0-9]{1,3}|temporada|série|series|serie|novela|anime)\b/i;
             if (seriesRegex.test(combined)) return 'series';
 
-            // Movies keywords
+            // 3) Live/TV channel keywords (override "Filmes" in group-title like "Canais | Filmes")
+            const liveKeywords = /\b(canal|canais|ao\s?vivo|live|news|esportes?|esporte|24h|24\/7|hd\b|full\s?hd|4k\s?canal|iptv|stream|transmiss[aã]o)\b/i;
+            if (liveKeywords.test(combined)) return 'tv';
+
+            // 4) Movies keywords
             const movieRegex = /\b(filme|filmes|movie|movies|vod|cinema|4k|uhd|dublado|legendado|lançamento|lancamento)\b/i;
             if (movieRegex.test(combined)) return 'filmes';
 
-            // Default to TV ao Vivo
+            // 5) Default to TV ao Vivo
             return 'tv';
         }
 
