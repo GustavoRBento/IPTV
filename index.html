@@ -679,19 +679,31 @@ https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8`;
                 // still need to decide movie vs series; fall through to title/category logic
             }
 
-            // 2) Series keywords & episode patterns (S01E01, T01, EP01, Temporada)
-            const seriesRegex = /\b(s[0-9]{1,2}\s?e[0-9]{1,2}|t[0-9]{1,2}|ep\.?\s?[0-9]{1,3}|temporada|série|series|serie|novela|anime)\b/i;
+            // 2) Series keywords & episode patterns (S01E01, T01, EP01, Temporada) - STRONG indicator of VOD series
+            const seriesRegex = /\b(s[0-9]{1,2}\s?e[0-9]{1,2}|t[0-9]{1,2}|ep\.?\s?[0-9]{1,3}|temporada|novela|anime)\b/i;
             if (seriesRegex.test(combined)) return 'series';
 
-            // 3) Live/TV channel keywords (override "Filmes" in group-title like "Canais | Filmes")
-            const liveKeywords = /\b(canal|canais|ao\s?vivo|live|news|esportes?|esporte|24h|24\/7|hd\b|full\s?hd|4k\s?canal|iptv|stream|transmiss[aã]o)\b/i;
+            // 3) Known linear TV channel brands & sports (live TV) - check BEFORE generic "series" word
+            // These are channel names that are LINEAR/LIVE, not VOD series
+            const linearChannelBrands = /\b(tnt|hbo|telecine|premiere|combate|sportv|espn|fox\s?sports|disney|universal|syfy|axn|warner|space|tcm|paramount|nickelodeon|cartoon\s?network|discovery|history|nat\s?geo|animal\s?planet|a\s?e|band\s?sports|record\s?news|globo\s?news|globonews|bandnews|cnn|bbc|al\s?jazeera|france\s?24|rt|dw|nhk|cctv|rai|rtve|sbs|abc|nbc|cbs|pbs)\b/i;
+            if (linearChannelBrands.test(combined)) return 'tv';
+
+            // Sports terms (strong live TV indicator)
+            const sportsTerms = /\b(brasileir[aã]o|copa|libertadores|sulamericana|campeonato|futebol|bola|jogo|partida|rodada|premiere\s?fc|premiere\s?clube|combate|sportv|espn|band\s?sports)\b/i;
+            if (sportsTerms.test(combined)) return 'tv';
+
+            // 4) Live/TV channel keywords (override "Filmes" in group-title like "Canais | Filmes")
+            const liveKeywords = /\b(canal|canais|ao\s?vivo|live|news|esportes?|esporte|24h|24\/7|hd\b|full\s?hd|4k\s?canal|iptv|stream|transmiss[aã]o|series\s?hd|series\s?4k|movie\s?channel|film\s?channel)\b/i;
             if (liveKeywords.test(combined)) return 'tv';
 
-            // 4) Movies keywords
+            // 5) Movies keywords
             const movieRegex = /\b(filme|filmes|movie|movies|vod|cinema|4k|uhd|dublado|legendado|lançamento|lancamento)\b/i;
             if (movieRegex.test(combined)) return 'filmes';
 
-            // 5) Default to TV ao Vivo
+            // 6) The word "series" or "serie" alone (without episode pattern) often indicates a linear channel like "TNT Series"
+            if (/\b(series?|serie)\b/i.test(combined)) return 'tv';
+
+            // 7) Default to TV ao Vivo
             return 'tv';
         }
 
