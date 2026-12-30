@@ -886,20 +886,30 @@ https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8`;
         }
 
         // ==================== VIDEO PLAYER MODAL ====================
-        // Configuração do proxy de transcodificação (ajuste se necessário)
+        // Configuração do proxy de transcodificação
         const TRANSCODER_PROXY_BASE = '/live';
+        const IPTV_PROXY_BASE = '/iptv-proxy';
 
-        // Reescreve URL de canal ao vivo para passar pelo transcoder
+        // Reescreve URL do provedor dde11.com para usar o proxy nginx (User-Agent VLC)
+        function rewriteProviderUrl(url) {
+            // http://dde11.com:80/8191625252/94122/XXX -> /iptv-proxy/8191625252/94122/XXX
+            const match = url.match(/^https?://dde11\.com(?::\d+)?(/\d+/\d+/.+)$/);
+            if (match) {
+                return `${IPTV_PROXY_BASE}${match[1]}`;
+            }
+            return url;
+        }
+
+        // Reescreve URL para playback: live TV -> transcoder, outros -> direto (ou proxy do provedor)
         function getPlaybackUrl(item) {
-            const url = item.url;
-            const isHls = url.toLowerCase().includes('.m3u8');
+            let url = rewriteProviderUrl(item.url);
             const isLiveType = item.type === 'tv';
             
-            // Canais ao vivo (tipo 'tv') com HLS -> usa transcoder
-            if (isLiveType && isHls) {
+            // Canais ao vivo (tipo 'tv') -> SEMPRE usa transcoder (resolve codecs, CORS, etc.)
+            if (isLiveType) {
                 return `${TRANSCODER_PROXY_BASE}?url=${encodeURIComponent(url)}`;
             }
-            // Demais casos (filmes, séries, MP4 direto) -> URL original
+            // Filmes/Séries (VOD) -> URL direta (ou via proxy do provedor se reescrita)
             return url;
         }
 
