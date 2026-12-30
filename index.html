@@ -886,11 +886,29 @@ https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8`;
         }
 
         // ==================== VIDEO PLAYER MODAL ====================
+        // Configuração do proxy de transcodificação (ajuste se necessário)
+        const TRANSCODER_PROXY_BASE = '/live';
+
+        // Reescreve URL de canal ao vivo para passar pelo transcoder
+        function getPlaybackUrl(item) {
+            const url = item.url;
+            const isHls = url.toLowerCase().includes('.m3u8');
+            const isLiveType = item.type === 'tv';
+            
+            // Canais ao vivo (tipo 'tv') com HLS -> usa transcoder
+            if (isLiveType && isHls) {
+                return `${TRANSCODER_PROXY_BASE}?url=${encodeURIComponent(url)}`;
+            }
+            // Demais casos (filmes, séries, MP4 direto) -> URL original
+            return url;
+        }
+
         function openPlayer(item) {
-            state.activeStreamUrl = item.url;
+            const playbackUrl = getPlaybackUrl(item);
+            state.activeStreamUrl = item.url; // Guarda original para copiar
             els.playerTitle.textContent = item.title;
             els.playerCategory.textContent = item.category;
-            els.playerStreamUrl.value = item.url;
+            els.playerStreamUrl.value = item.url; // Mostra original no input
 
             const labels = { filmes: 'Filme', series: 'Série', tv: 'TV ao Vivo' };
             els.playerTypeBadge.textContent = labels[item.type] || 'Stream';
@@ -912,15 +930,17 @@ https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8`;
             video.removeAttribute('src');
             video.load();
 
-            const isHls = item.url.toLowerCase().includes('.m3u8');
+            const isHls = playbackUrl.toLowerCase().includes('.m3u8');
+            const isProxied = playbackUrl.startsWith(TRANSCODER_PROXY_BASE);
 
-            if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
+            if (isHls && typeof Hls !== 'undefined' && Hls.isSupported() && !isProxied) {
+                // HLS direto (não proxied) -> usa HLS.js
                 const hls = new Hls({
                     enableWorker: true,
                     lowLatencyMode: true
                 });
                 state.hlsInstance = hls;
-                hls.loadSource(item.url);
+                hls.loadSource(playbackUrl);
                 hls.attachMedia(video);
 
                 hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -936,10 +956,9 @@ https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8`;
                     }
                 });
             } else {
-                // Native HTML5 playback (.mp4, .mkv, or Safari native HLS)
-                video.src = item.url;
+                // Native HTML5 playback (fMP4 do transcoder, MP4, MKV, ou Safari HLS nativo)
+                video.src = playbackUrl;
                 video.play().catch(() => {
-                    // Autoplay might be blocked; user can click play manually
                     els.playerLoading.classList.add('hidden');
                 });
             }
